@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+# set -e
 
 #
 # FIXME: Если диск не содержит разделов, а отформатирован напрямую?
@@ -76,43 +76,56 @@ if [ "create" == "$CMD" ]; then
 fi
 
 
+echo "-------------------"
+echo "WORK: $DISK"
+echo "-------------------"
+
 
 OLD_IFS=$IFS
 IFS=$'\n'
 set -f # Disable globbing (!)
 
+for i in `/usr/sbin/blkid | grep $DISK | grep -E '\s+UUID' | grep -vi swap`; do
+# for i in `mount | grep $DISK | sort`; do
 
-for i in `mount | grep $DISK | sort`; do
+	# echo $i
 
-	PARTITION=`field_of "$i" ' ' 1`
+	PARTITION=`field_of "$i" ':' 1`
+	# echo PARTITION: $PARTITION
+
 	PART_NUM=`echo $PARTITION | grep -Eo '[0-9]+$'`
-	MOUNT_POINT=`field_of "$i" ' ' 3`
-	FILE_SYSTEM=`field_of "$i" ' ' 5`
+	# echo PART_NUM: $PART_NUM
+	
+	MOUNT_POINT=`mount | grep $PARTITION | cut -d' ' -f 3`
+	echo "MOUNT_POINT: -->|${MOUNT_POINT}|<---"
 
-	DEVICE="/dev/datto${PART_NUM}"
+	FILE_SYSTEM=`echo $i | grep -Eo 'TYPE="[^"]+"' | cut -d= -f2 | grep -Eo '[^"]+'`
+	# echo FILE_SYSTEM: $FILE_SYSTEM
 
-	case $CMD in
-		create)
-			show_as_error "Creating snapshot devicee '$DEVICE' for '$PARTITION'"
-			dbdctl setup-snapshot $PARTITION $MOUNT_POINT/.datto$PART_NUM $PART_NUM
-			;;
-		remove)
-			[ -b $DEVICE ] && { 
-				show_as_error "Removing '$DEVICE' snapshot device"
-				dbdctl destroy $PART_NUM 
-			}
-			;;
-		exists)
-			some_snapshots_exists
-			;;
-		list)
-			ls -l /dev/datto$PART_NUM
-			;;
-		*)
-			show_usage_and_exit
-			;;
+	# DEVICE="/dev/datto${PART_NUM}"
 
-	esac
+	# case $CMD in
+		# create)
+			# show_as_error "Creating snapshot devicee '$DEVICE' for '$PARTITION'"
+			# dbdctl setup-snapshot $PARTITION $MOUNT_POINT/.datto$PART_NUM $PART_NUM
+			# ;;
+		# remove)
+			# [ -b $DEVICE ] && { 
+				# show_as_error "Removing '$DEVICE' snapshot device"
+				# dbdctl destroy $PART_NUM 
+			# }
+			# ;;
+		# exists)
+			# some_snapshots_exists
+			# ;;
+		# list)
+			# ls -l /dev/datto$PART_NUM
+			# ;;
+		# *)
+			# show_usage_and_exit
+			# ;;
+	# esac
+	
 done
 
 IFS=$OLD_IFS
