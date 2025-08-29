@@ -1,5 +1,24 @@
 #!/bin/bash
-# set -e
+set -e
+
+#
+# Эта функция должна идти первой, чтобы ею мог пользоваться весь нижеследующий код.
+#
+show_as_error(){
+	echo $* > /dev/stderr
+}
+
+
+
+WORK_DIR="/tmp/datto_snapshot_helper"
+# show_as_error WORK_DIR: $WORK_DIR
+
+mkdir -p $WORK_DIR
+if [ ! -d $WORK_DIR ]; then
+	show_as_error "'$WORK_DIR' does not exists"
+	exit 1
+fi
+
 
 #
 # FIXME: Если диск не содержит разделов, а отформатирован напрямую?
@@ -13,9 +32,7 @@ show_usage_and_exit(){
 	exit 1
 }
 
-show_as_error(){
-	echo $* > /dev/stderr
-}
+
 
 
 if [ $# -lt 2 ]; then
@@ -76,11 +93,6 @@ if [ "create" == "$CMD" ]; then
 fi
 
 
-echo "-------------------"
-echo "WORK: $DISK"
-echo "-------------------"
-
-
 OLD_IFS=$IFS
 IFS=$'\n'
 set -f # Disable globbing (!)
@@ -88,27 +100,39 @@ set -f # Disable globbing (!)
 for i in `/usr/sbin/blkid | grep $DISK | grep -E '\s+UUID' | grep -vi swap`; do
 # for i in `mount | grep $DISK | sort`; do
 
-	# echo $i
+	# show_as_error $i
 
 	PARTITION=`field_of "$i" ':' 1`
-	# echo PARTITION: $PARTITION
+	# show_as_error PARTITION: $PARTITION
 
 	PART_NUM=`echo $PARTITION | grep -Eo '[0-9]+$'`
-	# echo PART_NUM: $PART_NUM
+	# show_as_error PART_NUM: $PART_NUM
 	
 	MOUNT_POINT=`mount | grep $PARTITION | cut -d' ' -f 3`
-	echo "MOUNT_POINT: -->|${MOUNT_POINT}|<---"
+	# show_as_error "MOUNT_POINT: -->|${MOUNT_POINT}|<---"
+	if [ "qwerty" == "qwerty${MOUNT_POINT}" ]; then
+		NO_MOUNT_POINT=true
+		show_as_error "No mount point for $PARTITION"
+	else
+		NO_MOUNT_POINT=false
+	fi
+	show_as_error NO_MOUNT_POINT: $NO_MOUNT_POINT
+
 
 	FILE_SYSTEM=`echo $i | grep -Eo 'TYPE="[^"]+"' | cut -d= -f2 | grep -Eo '[^"]+'`
-	# echo FILE_SYSTEM: $FILE_SYSTEM
+	# show_as_error FILE_SYSTEM: $FILE_SYSTEM
 
 	# DEVICE="/dev/datto${PART_NUM}"
 
-	# case $CMD in
-		# create)
+	case $CMD in
+		create)
+			if $NO_MOUNT_POINT; then
+				temporary_mount_partition $PARTITION
+			fi
+			
 			# show_as_error "Creating snapshot devicee '$DEVICE' for '$PARTITION'"
 			# dbdctl setup-snapshot $PARTITION $MOUNT_POINT/.datto$PART_NUM $PART_NUM
-			# ;;
+			;;
 		# remove)
 			# [ -b $DEVICE ] && { 
 				# show_as_error "Removing '$DEVICE' snapshot device"
@@ -124,7 +148,7 @@ for i in `/usr/sbin/blkid | grep $DISK | grep -E '\s+UUID' | grep -vi swap`; do
 		# *)
 			# show_usage_and_exit
 			# ;;
-	# esac
+	esac
 	
 done
 
